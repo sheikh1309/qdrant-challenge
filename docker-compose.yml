@@ -1,0 +1,47 @@
+services:
+  inference:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-latest
+    platform: linux/amd64
+    container_name: text-embeddings-inference
+    ports:
+      - "8080:80"
+    environment:
+      - MODEL_ID=sentence-transformers/all-MiniLM-L6-v2
+      - REVISION=main
+      - MAX_CONCURRENT_REQUESTS=512
+      - MAX_BATCH_TOKENS=16384
+      - MAX_BATCH_REQUESTS=32
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:80/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  proxy:
+    build: .
+    container_name: auto-batching-proxy
+    ports:
+      - "3000:3000"
+    environment:
+      - RUST_LOG=info
+      - INFERENCE_URL=http://inference:80
+      - MAX_BATCH_SIZE=32
+      - MAX_WAIT_TIME_MS=100
+      - PORT=3000
+    depends_on:
+      inference:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+networks:
+  default:
+    name: auto-batching-network
+
